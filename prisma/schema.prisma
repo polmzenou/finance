@@ -1,0 +1,77 @@
+// FlowFinance — schéma Prisma (SQLite en dev, portable PostgreSQL)
+// Contraintes SQLite : pas d'enums natifs -> `type` / `recurrenceRule` sont des
+// String validés par Zod. `Projection.items` est du JSON sérialisé en String.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String?
+  passwordHash String?
+  currency     String        @default("EUR")
+  createdAt    DateTime      @default(now())
+  transactions Transaction[]
+  categories   Category[]
+  objectives   Objective[]
+  projections  Projection[]
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name         String
+  icon         String // nom d'icône lucide
+  color        String // couleur hex
+  budgetLimit  Float?
+  transactions Transaction[]
+
+  @@unique([userId, name])
+}
+
+model Transaction {
+  id             String     @id @default(cuid())
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount         Float
+  type           String // "INCOME" | "EXPENSE" (enum Zod)
+  categoryId     String?
+  category       Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  date           DateTime
+  note           String?
+  isRecurring    Boolean    @default(false)
+  recurrenceRule String? // "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" (enum Zod)
+  objectiveId    String?
+  objective      Objective? @relation(fields: [objectiveId], references: [id], onDelete: SetNull)
+  createdAt      DateTime   @default(now())
+
+  @@index([userId, date])
+}
+
+model Objective {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  targetAmount  Float
+  currentAmount Float         @default(0)
+  deadline      DateTime?
+  transactions  Transaction[]
+}
+
+model Projection {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  startDate DateTime
+  items     String   @default("[]") // JSON sérialisé : {date,amount,type,label}[]
+}
