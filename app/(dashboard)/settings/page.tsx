@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/card"
 import { CategoryDialog } from "@/components/settings/category-dialog"
 import { DeleteCategoryButton } from "@/components/settings/delete-category-button"
+import { ImportTransactions } from "@/components/settings/import-transactions"
 
 export default async function SettingsPage() {
   const userId = await requireUserId()
@@ -27,8 +28,21 @@ export default async function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Paramètres</h1>
-        <p className="text-muted-foreground">Gérez vos catégories de transactions.</p>
+        <p className="text-muted-foreground">Gérez vos catégories et importez vos relevés.</p>
       </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Importer un relevé bancaire</CardTitle>
+          <CardDescription>
+            Exportez vos transactions depuis votre banque (CSV ou OFX) puis déposez le
+            fichier ici. Les doublons sont ignorés automatiquement.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ImportTransactions />
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">

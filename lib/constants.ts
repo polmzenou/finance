@@ -8,6 +8,10 @@
 export const TRANSACTION_TYPES = ["INCOME", "EXPENSE"] as const
 export type TransactionType = (typeof TRANSACTION_TYPES)[number]
 
+/** Origine d'une transaction : saisie manuelle, API bancaire, ou import de fichier. */
+export const TRANSACTION_SOURCES = ["MANUAL", "SYNCED", "IMPORTED"] as const
+export type TransactionSource = (typeof TRANSACTION_SOURCES)[number]
+
 /** Règles de récurrence (exploitées pleinement à l'étape 4). */
 export const RECURRENCE_RULES = [
   "DAILY",

@@ -12,16 +12,18 @@ datasource db {
 }
 
 model User {
-  id           String        @id @default(cuid())
-  email        String        @unique
-  name         String?
-  passwordHash String?
-  currency     String        @default("EUR")
-  createdAt    DateTime      @default(now())
-  transactions Transaction[]
-  categories   Category[]
-  objectives   Objective[]
-  projections  Projection[]
+  id              String           @id @default(cuid())
+  email           String           @unique
+  name            String?
+  passwordHash    String?
+  currency        String           @default("EUR")
+  createdAt       DateTime         @default(now())
+  transactions    Transaction[]
+  categories      Category[]
+  objectives      Objective[]
+  projections     Projection[]
+  bankConnections BankConnection[]
+  bankAccounts    BankAccount[]
 }
 
 model Category {
@@ -53,6 +55,17 @@ model Transaction {
   objective      Objective? @relation(fields: [objectiveId], references: [id], onDelete: SetNull)
   createdAt      DateTime   @default(now())
 
+  // --- Agrégation bancaire (PSD2) / import de fichiers ---
+  source        String       @default("MANUAL") // "MANUAL" | "SYNCED" | "IMPORTED" (enum Zod)
+  bankAccountId String?
+  bankAccount   BankAccount? @relation(fields: [bankAccountId], references: [id], onDelete: SetNull)
+  externalId    String? // id fournisseur (API) ou clé de hachage (import) -> dédoublonnage
+  pending       Boolean      @default(false) // une tx bancaire "pending" peut encore changer
+  rawData       String? // payload brut (JSON sérialisé), pour debug/recatégorisation
+
+  // Dédoublonnage unifié (API + import) : un externalId unique par utilisateur.
+  // Les tx manuelles (externalId = NULL) ne sont pas contraintes (NULL distincts).
+  @@unique([userId, externalId])
   @@index([userId, date])
 }
 
@@ -74,4 +87,66 @@ model Projection {
   name      String
   startDate DateTime
   items     String   @default("[]") // JSON sérialisé : {date,amount,type,label}[]
+}
+
+// ============================================================================
+// Agrégation bancaire (Open Banking / PSD2)
+// Types String (et non enum/Json) pour rester compatible SQLite, comme le reste
+// du schéma. Validés par Zod côté applicatif. Portent tels quels vers PostgreSQL.
+// ============================================================================
+
+/// Connexion entre un utilisateur et une banque via un fournisseur d'agrégation.
+/// `status` : "PENDING" | "ACTIVE" | "EXPIRED" | "ERROR" | "REVOKED" (enum Zod)
+model BankConnection {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Agnostique fournisseur (gocardless | bridge | powens...)
+  provider        String  @default("gocardless")
+  externalId      String // ID de la requisition/item/connection côté fournisseur
+  institutionId   String? // ID de la banque (ex: "BNP_FR...")
+  institutionName String?
+
+  status String @default("PENDING")
+
+  // Tokens CHIFFRÉS au repos (AES-GCM) — jamais stockés en clair.
+  accessToken  String?
+  refreshToken String?
+
+  // PSD2 : consentement ~90 jours -> on suit l'échéance pour relancer l'utilisateur.
+  consentExpiresAt DateTime?
+  lastSyncedAt     DateTime?
+  errorMessage     String?
+
+  accounts  BankAccount[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([userId, status])
+}
+
+/// Compte bancaire rattaché à une connexion.
+model BankAccount {
+  id           String         @id @default(cuid())
+  connectionId String
+  connection   BankConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  userId       String // dénormalisé pour le scoping/les requêtes
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  externalId       String // ID du compte côté fournisseur
+  name             String?
+  iban             String?
+  type             String? // "checking" | "savings" | "card"...
+  currency         String    @default("EUR")
+  balance          Float? // dernier solde connu
+  balanceUpdatedAt DateTime?
+  lastSyncedAt     DateTime?
+
+  transactions Transaction[]
+  createdAt    DateTime      @default(now())
+
+  @@unique([connectionId, externalId])
+  @@index([userId])
 }
